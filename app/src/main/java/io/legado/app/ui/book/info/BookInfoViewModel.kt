@@ -15,6 +15,7 @@ import io.legado.app.constant.BookType
 import io.legado.app.constant.EventBus
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.replaceBookKeepingIdentity
 import io.legado.app.data.entities.replaceBookAfterSourceChange
 import io.legado.app.data.entities.stopCacheForChangedBook
 import io.legado.app.data.entities.BookChapter
@@ -300,7 +301,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                     stopCacheForChangedBook(oldBook, book)
                     if (inBookshelf) {
                         book.removeType(BookType.updateError)
-                        appDb.bookDao.replace(oldBook, book)
+                        replaceBookKeepingIdentity(oldBook, book)
                         /**
                          * runPreUpdateJs 有可能会修改 book 的 bookUrl
                          */

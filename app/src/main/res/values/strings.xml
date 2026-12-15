@@ -2,6 +2,9 @@
 <resources>
     <string name="paragraph_read_mode">Paragraph reading mode</string>
     <string name="paragraph_read_mode_summary">Read complete paragraphs and images as separate screen reader items. Applies to all books.</string>
+    <string name="paragraph_read_controls">Show paragraph reading controls</string>
+    <string name="paragraph_read_progress">Show paragraph reading progress</string>
+    <string name="paragraph_play">Play</string>
     <string name="paragraph_image">Image %1$d</string>
     <string name="paragraph_read_menu">Reading menu</string>
     <string name="private_shelf">Private shelf</string>
@@ -62,6 +65,7 @@
     <string name="draw">Warning</string>
     <string name="edit">Edit</string>
     <string name="delete">Delete</string>
+    <string name="delete_book">Delete book</string>
     <string name="delete_select_group">Delete Select Group</string>
     <string name="delete_all">Delete all</string>
     <string name="custom_export_section">Custom export chapter of epub</string>

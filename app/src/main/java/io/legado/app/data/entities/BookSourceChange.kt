@@ -6,6 +6,8 @@ import io.legado.app.help.book.BookHelp
 import io.legado.app.help.sync.SyncManager
 import io.legado.app.model.CacheBook
 import io.legado.app.model.ReadBook
+import splitties.init.appCtx
+import io.legado.app.utils.toastOnUi
 
 /** bookUrl 变了就停止旧地址的批量队列，避免旧任务继续跑并计入待下载。 */
 fun stopCacheForChangedBook(oldBook: Book?, newBook: Book) {
@@ -29,6 +31,7 @@ fun replaceBookAfterSourceChange(
 ) {
     val previousBook = oldBook
     previousBook?.saveReadRecordSnapshot()
+    if (previousBook == null) warnIfSameNameBookExists(newBook)
     previousBook?.let { applySourceChangeIdentity(it, newBook) }
     val sourceChanged = shouldClearSourceCache(previousBook, newBook)
     appDb.runInTransaction {
@@ -57,3 +60,33 @@ internal fun applySourceChangeIdentity(previousBook: Book, newBook: Book) {
 
 internal fun shouldClearSourceCache(oldBook: Book?, newBook: Book): Boolean =
     oldBook != null && oldBook.bookUrl != newBook.bookUrl
+
+/**
+ * 目录/详情刷新这类直接 replace 的路径也要保住身份: 新数据缺作者时沿用旧作者;
+ * 身份真的变了就给旧身份发墓碑, 免得服务端把旧书记录再同步回来变成两本。
+ */
+fun replaceBookKeepingIdentity(oldBook: Book, newBook: Book) {
+    if (oldBook.name.isNotBlank() && newBook.name.isBlank()) newBook.name = oldBook.name
+    if (oldBook.author.isNotBlank() && newBook.author.isBlank()) newBook.author = oldBook.author
+    val identityChanged = oldBook.name != newBook.name || oldBook.author != newBook.author
+    appDb.bookDao.replace(oldBook, newBook)
+    if (identityChanged) {
+        SyncManager.enqueueBookTombstone(oldBook)
+    } else {
+        SyncManager.enqueueBook(newBook)
+    }
+}
+
+/** 新增书籍时若书架已有同名书, 提醒用户可能重复(不自动合并)。 */
+private fun warnIfSameNameBookExists(newBook: Book) {
+    runCatching {
+        val sameName = appDb.bookDao.getBooksByName(newBook.name)
+            .filter { it.bookUrl != newBook.bookUrl }
+            .firstOrNull {
+                it.author == newBook.author || it.author.isBlank() || newBook.author.isBlank()
+            }
+        if (sameName != null) {
+            appCtx.toastOnUi("书架已有同名书籍《${newBook.name}》，请检查是否重复")
+        }
+    }
+}

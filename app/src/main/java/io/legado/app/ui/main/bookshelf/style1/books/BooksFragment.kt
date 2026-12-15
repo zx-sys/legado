@@ -29,6 +29,7 @@ import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.help.privacy.PrivateShelfActions
 import io.legado.app.ui.book.info.BookInfoActivity
+import io.legado.app.ui.main.bookshelf.confirmDeleteBook
 import io.legado.app.ui.main.MainViewModel
 import io.legado.app.utils.cnCompare
 import io.legado.app.utils.flowWithLifecycleAndDatabaseChangeFirst
@@ -323,6 +324,11 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books),
                             PrivateShelfActions.moveIn(listOf(book))
                             toastOnUi(R.string.private_shelf_move_in_done)
                         }
+                        true
+                    }
+
+                    R.id.menu_delete_book -> {
+                        confirmDeleteBook(book)
                         true
                     }
 

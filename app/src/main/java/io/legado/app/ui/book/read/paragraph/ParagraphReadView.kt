@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.widget.AppCompatButton
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -33,6 +34,7 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.model.ImageProvider
 import io.legado.app.model.ReadBook
+import io.legado.app.service.BaseReadAloudService
 import io.legado.app.ui.book.read.page.entities.TextChapter
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.utils.dpToPx
@@ -61,12 +63,20 @@ class ParagraphReadView @JvmOverloads constructor(
 
     var onMenu: (() -> Unit)? = null
     var onImage: ((ParagraphItem) -> Unit)? = null
+    var onPreviousChapter: (() -> Unit)? = null
+    var onNextChapter: (() -> Unit)? = null
+    var onPlayPause: (() -> Unit)? = null
     var onTopItemChanged: ((ParagraphItem) -> Unit)? = null
     var onUserScroll: (() -> Unit)? = null
 
     private val layoutManager = LinearLayoutManager(context)
     private val list = RecyclerView(context)
     private val message = TextView(context)
+    private val progress = TextView(context)
+    private val controls = LinearLayout(context)
+    private val previous = AppCompatButton(context)
+    private val playPause = AppCompatButton(context)
+    private val next = AppCompatButton(context)
     private val itemAdapter = ItemAdapter()
     private var items: List<ParagraphItem> = emptyList()
     private var chapter: TextChapter? = null
@@ -114,10 +124,28 @@ class ParagraphReadView @JvmOverloads constructor(
         message.isVisible = false
         message.setOnClickListener { onMenu?.invoke() }
         addView(message, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        progress.gravity = Gravity.CENTER
+        progress.setPadding(8.dpToPx(), 6.dpToPx(), 8.dpToPx(), 6.dpToPx())
+        // Progress remains discoverable without interrupting speech on every update.
+        progress.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+        addView(progress, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        controls.orientation = HORIZONTAL
+        previous.setText(R.string.previous_chapter)
+        next.setText(R.string.next_chapter)
+        previous.setOnClickListener { onPreviousChapter?.invoke() }
+        playPause.setOnClickListener { onPlayPause?.invoke() }
+        next.setOnClickListener { onNextChapter?.invoke() }
+        listOf(previous, playPause, next).forEach {
+            it.minimumHeight = 48.dpToPx()
+            it.isAllCaps = false
+            controls.addView(it, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        }
+        addView(controls, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 // An idle layout callback (including image loading) is not manual navigation.
                 if (dy != 0 && scrollState.onScrolled()) onUserScroll?.invoke()
+                updateProgress()
             }
 
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
@@ -155,6 +183,8 @@ class ParagraphReadView @JvmOverloads constructor(
         list.isVisible = false
         message.isVisible = true
         message.text = text
+        progress.text = ""
+        updateControls()
     }
 
     fun setChapter(textChapter: TextChapter, itemId: String?, position: Int) {
@@ -171,6 +201,7 @@ class ParagraphReadView @JvmOverloads constructor(
         val exact = items.indexOfFirst { it.id == itemId }
         val index = if (exact >= 0) exact else findPosition(position)
         scrollToItem(index)
+        updateControls()
     }
 
     private fun findPosition(position: Int): Int {
@@ -338,6 +369,22 @@ class ParagraphReadView @JvmOverloads constructor(
         // Pending positioning still exposes the previous layout's visible indices.
         if (scrollState.isProgrammatic) return
         topItem?.let { onTopItemChanged?.invoke(it) }
+        updateProgress()
+    }
+
+    fun updateControls() {
+        controls.isVisible = AppConfig.paragraphReadControls
+        progress.isVisible = AppConfig.paragraphReadProgress
+        previous.isEnabled = ReadBook.durChapterIndex > 0
+        next.isEnabled = ReadBook.durChapterIndex < ReadBook.simulatedChapterSize - 1
+        playPause.setText(if (BaseReadAloudService.isPlay()) R.string.pause else R.string.paragraph_play)
+        playPause.contentDescription = playPause.text
+        updateProgress()
+    }
+
+    private fun updateProgress() {
+        val item = topItem ?: return
+        progress.text = chapter?.let { ParagraphPosition.readProgress(it, item) }.orEmpty()
     }
 
     internal fun upBackground() {
@@ -356,6 +403,7 @@ class ParagraphReadView @JvmOverloads constructor(
     fun upStyle() {
         upBackground()
         message.setTextColor(ReadBookConfig.textColor)
+        progress.setTextColor(ReadBookConfig.textColor)
         list.setPadding(
             ReadBookConfig.paddingLeft.dpToPx(),
             ReadBookConfig.paddingTop.dpToPx(),
@@ -363,6 +411,7 @@ class ParagraphReadView @JvmOverloads constructor(
             ReadBookConfig.paddingBottom.dpToPx()
         )
         itemAdapter.notifyDataSetChanged()
+        updateControls()
         ViewCompat.requestApplyInsets(this)
     }
 

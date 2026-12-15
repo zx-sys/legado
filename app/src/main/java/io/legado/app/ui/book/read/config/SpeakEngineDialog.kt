@@ -90,7 +90,7 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
         tvOk.setOnClickListener {
             AppConfig.ttsEngine = ttsEngine
             callBack?.upSpeakEngineSummary()
-            ReadAloud.upReadAloudClass()
+            ReadAloud.upReadAloudClass(restartIfPlaying = true)
             dismissAllowingStateLoss()
         }
         tvCancel.visible()

@@ -443,6 +443,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         } else if ((!BaseReadAloudService.isRun || !ReadAloud.followReadAloudPosition) &&
             paragraphRenderedPosition != position) view.scrollToPosition(position)
         paragraphRenderedPosition = position
+        view.updateControls()
         updateParagraphReadAloudHighlight()
     }
 
@@ -565,6 +566,15 @@ class ReadBookActivity : BaseReadBookActivity(),
                     item.imageClick?.let { clickImg(it, src) } ?: oldClickImg(src)
                 }
             }
+            onPreviousChapter = {
+                clearPausedParagraphViewport()
+                ReadAloud.changeParagraphChapter(this@ReadBookActivity, false)
+            }
+            onNextChapter = {
+                clearPausedParagraphViewport()
+                ReadAloud.changeParagraphChapter(this@ReadBookActivity, true)
+            }
+            onPlayPause = { playParagraph() }
             onTopItemChanged = { saveParagraphTop(it) }
             onUserScroll = {
                 binding.readView.markReadPositionChanged()
@@ -3485,6 +3495,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
         observeEvent<Int>(EventBus.ALOUD_STATE) {
             if (paragraphModeActive) {
+                paragraphReadView.updateControls()
                 when (it) {
                     Status.PAUSE -> if (BaseReadAloudService.isRun &&
                         pausedParagraphViewport == null && paragraphReaderSession != 0L) {

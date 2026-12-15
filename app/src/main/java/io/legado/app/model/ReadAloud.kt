@@ -41,6 +41,13 @@ internal fun resolveReadAloudEngineName(
     return parseTtsSelection(engine)?.title?.takeIf { it.isNotBlank() } ?: systemTtsName
 }
 
+/** 切换引擎只在“正在播放同一本书”时自动续播; 暂停态仍保持停止。 */
+internal fun shouldRestartReadAloudAfterEngineSwitch(
+    playing: Boolean,
+    readAloudBookUrl: String?,
+    visibleBookUrl: String?,
+): Boolean = playing && readAloudBookUrl != null && readAloudBookUrl == visibleBookUrl
+
 object ReadAloud {
     const val ACTION_PARAGRAPH_PLAY = "paragraphPlay"
     const val ACTION_PARAGRAPH_CHAPTER = "paragraphChapter"
@@ -99,9 +106,18 @@ object ReadAloud {
         return TTSReadAloudService::class.java
     }
 
-    fun upReadAloudClass() {
+    fun upReadAloudClass(restartIfPlaying: Boolean = false) {
+        val restart = restartIfPlaying && shouldRestartReadAloudAfterEngineSwitch(
+            playing = BaseReadAloudService.isPlay(),
+            readAloudBookUrl = readAloudBookUrl,
+            visibleBookUrl = ReadBook.book?.bookUrl,
+        )
         stop(appCtx)
         aloudClass = getReadAloudClass()
+        if (restart) {
+            // 切换引擎前正在播放: 换类后从当前可见位置继续, 不要停成暂停态。
+            play(appCtx, play = true)
+        }
     }
 
     fun play(

@@ -94,3 +94,10 @@ internal fun speakerLanguage(name: String): String = when {
             name.startsWith("bf_") || name.startsWith("bm_") -> "English"
     else -> ""
 }
+
+/**
+ * 本地 TTS 播放倍速：引擎固定 1 倍合成，变速交给 AudioTrack(Sonic) 时间伸缩，
+ * 避免声学模型在 length_scale != 1 时吞字。
+ */
+fun localTtsPlaybackSpeed(speechRatePlay: Int): Float =
+    ((speechRatePlay + 5) / 10f).coerceIn(0.5f, 2.0f)

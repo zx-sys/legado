@@ -9,6 +9,7 @@ import io.legado.app.constant.PageAnim.scrollPageAnim
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.replaceBookKeepingIdentity
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookHighlight
 import io.legado.app.data.entities.BookProgress
@@ -958,7 +959,9 @@ object ReadBook : CoroutineScope by MainScope() {
         upContentInPlace: Boolean = true,
         syncReadAloudFollow: Boolean = false
     ): Boolean {
+        
         if (syncReadAloudFollow && !BaseReadAloudService.shouldSyncSpeechNavigation()) {
+            
             return false
         }
         if (durChapterIndex < simulatedChapterSize - 1) {
@@ -989,6 +992,7 @@ object ReadBook : CoroutineScope by MainScope() {
             return true
         } else {
             AppLog.putDebug("跳转下一章失败,没有下一章")
+            
             return false
         }
     }
@@ -1185,8 +1189,12 @@ object ReadBook : CoroutineScope by MainScope() {
     ) {
         callBack?.pageChanged()
         curTextChapter?.let {
-            if (BaseReadAloudService.suppressReaderReadAloudRestart) return@let
+            if (BaseReadAloudService.suppressReaderReadAloudRestart) {
+                
+                return@let
+            }
             if (updateReadAloud && ReadAloud.isReadingBook(it.chapter.bookUrl) && it.isCompleted) {
+                
                 // 锁屏期间朗读游标可能已经推进到后面的章节；旧页面不能把它拉回来重读。
                 // 用户手动换章(restartReadAloudFromVisiblePage)是明确要移动朗读游标, 不拦。
                 // 段落模式章末自动切章时服务在等阅读页启动新章节, 也不能拦。
@@ -1200,15 +1208,18 @@ object ReadBook : CoroutineScope by MainScope() {
                         visibleChapterIndex = it.chapter.index,
                     )
                 ) {
+                    
                     return@let
                 }
                 if (!syncReadAloudFollow) {
                     if (!restartReadAloudFromVisiblePage) {
+                        
                         ReadAloud.detachReadAloudFollow()
                         return@let
                     }
                 }
                 if (restartReadAloudFromVisiblePage) {
+                    
                     consumeChapterReadAloudRestart()
                     // 段落分支要求 follow=true 才允许在服务运行中重启, 手动切章续读必须先恢复跟随。
                     if (AppConfig.paragraphReadMode) {
@@ -1220,6 +1231,7 @@ object ReadBook : CoroutineScope by MainScope() {
                     if (scrollPageAnim && pageChanged) {
                         ReadAloud.pause(appCtx)
                     } else {
+                        
                         readAloud(!BaseReadAloudService.pause)
                     }
                 }
@@ -1241,7 +1253,10 @@ object ReadBook : CoroutineScope by MainScope() {
         val textChapter = curTextChapter ?: return
         if (textChapter.isCompleted) {
             if (AppConfig.paragraphReadMode) {
-                if (BaseReadAloudService.isRun && !ReadAloud.followReadAloudPosition) return
+                if (BaseReadAloudService.isRun && !ReadAloud.followReadAloudPosition) {
+                    
+                    return
+                }
                 ReadAloud.playParagraph(
                     appCtx, durChapterPos, play = play,
                     preservePlaybackState = BaseReadAloudService.isRun,
@@ -1426,7 +1441,10 @@ object ReadBook : CoroutineScope by MainScope() {
         val requestBook = book ?: return
         Coroutine.async {
             val book = requestBook
-            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index) ?: return@async
+            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index) ?: run {
+                
+                return@async
+            }
             val contentToken = BookHelp.contentSaveToken(book, chapter)
             if (addLoading(index)) {
                 BookHelp.getContent(book, chapter)
@@ -1591,9 +1609,13 @@ object ReadBook : CoroutineScope by MainScope() {
         contentToken: ContentSaveToken = BookHelp.contentSaveToken(book, chapter),
         success: (() -> Unit)? = null,
     ) {
-        if (this.book?.bookUrl != book.bookUrl || !BookHelp.isContentSaveCurrent(contentToken)) return
+        if (this.book?.bookUrl != book.bookUrl || !BookHelp.isContentSaveCurrent(contentToken)) {
+            
+            return
+        }
         removeLoading(chapter.index)
         if (canceled || chapter.index !in durChapterIndex - 1..durChapterIndex + 1) {
+            
             return
         }
         if (content.isContentLoadFailurePlaceholder() &&
@@ -1604,6 +1626,7 @@ object ReadBook : CoroutineScope by MainScope() {
                 currentTextChapterCompleted = curTextChapter?.isCompleted == true,
             )
         ) {
+            
             return
         }
         // Restoring visual follow during layout must not create a new speech session.
@@ -1630,6 +1653,7 @@ object ReadBook : CoroutineScope by MainScope() {
                         curTextChapter = textChapter
                         observeHighlightRuleLayout(textChapter)
                     }
+                    
                     callBack?.upMenuView()
                     var available = false
                     for (page in textChapter.layoutChannel) {
@@ -1699,6 +1723,7 @@ object ReadBook : CoroutineScope by MainScope() {
                         nextTextChapter = textChapter
                         observeHighlightRuleLayout(textChapter)
                     }
+                    
                     for (page in textChapter.layoutChannel) {
                         ensureContentCurrent(book, contentToken)
                         if (page.index > 1) {
@@ -1773,6 +1798,7 @@ object ReadBook : CoroutineScope by MainScope() {
                         curTextChapter = textChapter
                         observeHighlightRuleLayout(textChapter)
                     }
+                    
                     callBack?.upMenuView()
                     var available = false
                     for (page in textChapter.layoutChannel) {
@@ -1888,7 +1914,7 @@ object ReadBook : CoroutineScope by MainScope() {
                 if (oldBook.bookUrl == book.bookUrl) {
                     book.update()
                 } else {
-                    appDb.bookDao.replace(oldBook, book)
+                    replaceBookKeepingIdentity(oldBook, book)
                     BookHelp.updateCacheFolder(oldBook, book)
                 }
                 appDb.bookChapterDao.delByBook(oldBook.bookUrl)

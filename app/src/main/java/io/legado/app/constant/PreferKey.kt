@@ -5,6 +5,8 @@ object PreferKey {
     const val tabletFoldOptimization = "tabletFoldOptimization"
 
     const val paragraphReadMode = "paragraphReadMode"
+    const val paragraphReadControls = "paragraphReadControls"
+    const val paragraphReadProgress = "paragraphReadProgress"
 
     const val myMoreItems = "myMoreItems"
     const val language = "language"

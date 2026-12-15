@@ -45,61 +45,9 @@ class ParagraphChapterEndPolicyTest {
     }
 
     @Test
-    fun `stalled engine force advances only after hard idle and progress`() {
-        assertTrue(
-            shouldForceAdvanceStalledTts(
-                idleMs = CHAPTER_END_HARD_IDLE_MS,
-                hardIdleMs = CHAPTER_END_HARD_IDLE_MS,
-                nowSpeak = 2,
-                chapterLoadPending = false,
-                sameChapter = true,
-            )
-        )
-        assertTrue(
-            shouldForceAdvanceStalledTts(
-                idleMs = 90_000L,
-                hardIdleMs = CHAPTER_END_HARD_IDLE_MS,
-                nowSpeak = 2,
-                chapterLoadPending = false,
-                sameChapter = true,
-            )
-        )
-        assertFalse(
-            shouldForceAdvanceStalledTts(
-                idleMs = CHAPTER_END_HARD_IDLE_MS - 1,
-                hardIdleMs = CHAPTER_END_HARD_IDLE_MS,
-                nowSpeak = 2,
-                chapterLoadPending = false,
-                sameChapter = true,
-            )
-        )
-        assertFalse(
-            shouldForceAdvanceStalledTts(
-                idleMs = 90_000L,
-                hardIdleMs = CHAPTER_END_HARD_IDLE_MS,
-                nowSpeak = 0,
-                chapterLoadPending = false,
-                sameChapter = true,
-            )
-        )
-        assertFalse(
-            shouldForceAdvanceStalledTts(
-                idleMs = 90_000L,
-                hardIdleMs = CHAPTER_END_HARD_IDLE_MS,
-                nowSpeak = 2,
-                chapterLoadPending = true,
-                sameChapter = true,
-            )
-        )
-        assertFalse(
-            shouldForceAdvanceStalledTts(
-                idleMs = 90_000L,
-                hardIdleMs = CHAPTER_END_HARD_IDLE_MS,
-                nowSpeak = 2,
-                chapterLoadPending = false,
-                sameChapter = false,
-            )
-        )
+    fun `never advances in the middle of a chapter no matter how long it idles`() {
+        assertFalse(canAdvance(nowSpeak = 10, lastParagraph = 70, idleMs = 600_000L))
+        assertFalse(canAdvance(nowSpeak = 2, lastParagraph = 70, idleMs = Long.MAX_VALUE / 2))
     }
 
     @Test
@@ -121,7 +69,86 @@ class ParagraphChapterEndPolicyTest {
         val watchdog = source.substringAfter("private fun armChapterEndWatchdog")
             .substringBefore("private fun playParagraphQueue")
         assertTrue(watchdog.contains("if (!chapterLoadPending)"))
-        assertTrue(watchdog.contains("shouldForceAdvanceStalledTts"))
+        assertTrue(watchdog.contains("isLastQueuedParagraphReached(nowSpeak, lastParagraph)"))
+        assertFalse(watchdog.contains("shouldForceAdvanceStalledTts"))
+    }
+
+    @Test
+    fun `paused service must not keep queueing speech`() {
+        val source = projectFile(
+            "src/main/java/io/legado/app/service/TTSReadAloudService.kt"
+        ).readText()
+        val speak = source.substringAfter("private fun speakCurrent(")
+            .substringBefore("private fun isCurrentPlayback(")
+        assertTrue(speak.contains("if (pause)"))
+        assertTrue(speak.contains("return null"))
+    }
+
+    @Test
+    fun `speech progress prefetches the next chapter`() {
+        val source = projectFile("src/main/java/io/legado/app/service/BaseReadAloudService.kt")
+            .readText()
+        assertTrue(source.contains("private fun prefetchNextSpeechChapter("))
+        assertTrue(source.contains("prefetchNextSpeechChapter(nextTextChapter.chapter.index)"))
+        assertTrue(source.contains("prefetchNextSpeechChapter(prepared.textChapter.chapter.index)"))
+    }
+
+    @Test
+    fun `invalid chapter content is rejected instead of being read`() {
+        assertTrue(isInvalidSpeechContent("获取正文失败\ncache task stopped"))
+        assertTrue(isInvalidSpeechContent("加载正文失败\n没有书源"))
+        assertTrue(isInvalidSpeechContent("获取正文失败\ncache task stopped"))
+        assertTrue(isInvalidSpeechContent("　　第一段。\n　　第二段。\n　　第三段。"))
+        assertFalse(isInvalidSpeechContent("　　这是一段正常长度的章节正文。".repeat(6)))
+    }
+
+    @Test
+    fun `chapter load failure streak pauses after three chapters`() {
+        val source = projectFile("src/main/java/io/legado/app/service/BaseReadAloudService.kt")
+            .readText()
+        assertTrue(source.contains("MAX_CONSECUTIVE_SPEECH_CHAPTER_FAILURES = 3"))
+        assertTrue(source.contains("speechChapterFailureStreak++"))
+        assertTrue(source.contains("speechChapterFailureStreak = 0"))
+        assertTrue(source.contains("正文获取失败，朗读已暂停"))
+    }
+
+    @Test
+    fun `watchdog polls fast only near the chapter end`() {
+        assertTrue(nearChapterEnd(nowSpeak = 8, lastParagraph = 10))
+        assertTrue(nearChapterEnd(nowSpeak = 10, lastParagraph = 10))
+        assertFalse(nearChapterEnd(nowSpeak = 7, lastParagraph = 10))
+        assertFalse(nearChapterEnd(nowSpeak = 5, lastParagraph = 10))
+    }
+
+    @Test
+    fun `stopping read aloud abandons audio focus and ignores stale callbacks`() {
+        val source = projectFile("src/main/java/io/legado/app/service/BaseReadAloudService.kt")
+            .readText()
+        val destroy = source.substringAfter("override fun onDestroy()")
+            .substringBefore("super.onDestroy()")
+        assertTrue(destroy.contains("serviceDestroyed = true"))
+        assertTrue(destroy.contains("abandonFocus()"))
+        val focusHandler = source.substringAfter("override fun onAudioFocusChange(")
+            .substringBefore("when (focusChange)")
+        assertTrue(focusHandler.contains("serviceDestroyed"))
+    }
+
+    @Test
+    fun `restarting read aloud marks the session active before the chapter is ready`() {
+        val source = projectFile("src/main/java/io/legado/app/service/BaseReadAloudService.kt")
+            .readText()
+        val start = source.substringAfter("private fun newReadAloud(")
+            .substringBefore("private fun loadSpeechChapterOnly(")
+        assertTrue(start.contains("isRun = true"))
+        assertTrue(start.contains("pause = false"))
+    }
+
+    @Test
+    fun `chapter load completion cannot override a user pause`() {
+        val source = projectFile("src/main/java/io/legado/app/service/BaseReadAloudService.kt")
+            .readText()
+        assertTrue(source.contains("if (!startPaused && !pause) play()"))
+        assertFalse(source.contains("if (!startPaused) play()"))
     }
 
     @Test

@@ -1,6 +1,9 @@
 <resources>
     <string name="paragraph_read_mode">段落阅读模式</string>
     <string name="paragraph_read_mode_summary">每段正文和图片作为独立的读屏焦点，对所有书籍生效</string>
+    <string name="paragraph_read_controls">显示段落阅读控制按钮</string>
+    <string name="paragraph_read_progress">显示段落阅读进度</string>
+    <string name="paragraph_play">播放</string>
     <string name="paragraph_image">图片，第 %1$d 张</string>
     <string name="paragraph_read_menu">阅读菜单</string>
     <string name="private_shelf">隐私书架</string>
@@ -60,6 +63,7 @@
     <string name="draw">提醒</string>
     <string name="edit">编辑</string>
     <string name="delete">删除</string>
+    <string name="delete_book">删除书籍</string>
     <string name="delete_select_group">删除当前分组</string>
     <string name="delete_all">删除所有</string>
     <string name="replace">替换</string>

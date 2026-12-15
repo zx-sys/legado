@@ -45,9 +45,12 @@ internal fun speechChunkEnd(text: String, start: Int, limit: Int): Int {
 /**
  * 引擎偶尔会漏发最后一段的 onStart/onDone. 只要已经进到倒数第二段且长时间无回调,
  * 就按章末处理; 完全没开始 (nowSpeak=0) 时不前进, 避免整章被跳过。
+ * 章节中间无论停顿多久都不切章: 跳段比多等一会儿的代价大得多。
  */
 internal const val CHAPTER_END_GRACE_MS = 12_000L
-internal const val CHAPTER_END_HARD_IDLE_MS = 45_000L
+
+internal fun nearChapterEnd(nowSpeak: Int, lastParagraph: Int): Boolean =
+    nowSpeak >= lastParagraph - 2
 
 internal fun isLastQueuedParagraphReached(nowSpeak: Int, lastParagraph: Int): Boolean =
     nowSpeak >= lastParagraph || (lastParagraph - nowSpeak == 1 && nowSpeak > 0)
@@ -67,18 +70,6 @@ internal fun shouldAdvanceParagraphChapterAtEnd(
 ): Boolean = paragraphMode && isRun && !paused && currentPlayback && sameChapter &&
     !chapterLoadPending && isLastQueuedParagraphReached(nowSpeak, lastParagraph) &&
     !engineSpeaking && idleMs >= graceMs
-
-/**
- * 引擎可能把 isSpeaking 卡在 true, 或连续漏掉最后几段回调, 导致正常看门狗永远不触发。
- * 已开始播放且长时间完全没有进度时, 允许强制按章末处理。
- */
-internal fun shouldForceAdvanceStalledTts(
-    idleMs: Long,
-    hardIdleMs: Long,
-    nowSpeak: Int,
-    chapterLoadPending: Boolean,
-    sameChapter: Boolean,
-): Boolean = sameChapter && !chapterLoadPending && nowSpeak > 0 && idleMs >= hardIdleMs
 
 /**
  * 本地朗读
@@ -165,11 +156,22 @@ class TTSReadAloudService : BaseReadAloudService() {
     @Synchronized
     override fun play() {
         val sessionId = playbackSessionId.incrementAndGet()
-        if (paragraphMode && paragraphWaitingForChapter) return
-        if (!ttsInitFinish) return
-        if (!requestFocus()) return
+        
+        if (paragraphMode && paragraphWaitingForChapter) {
+            
+            return
+        }
+        if (!ttsInitFinish) {
+            
+            return
+        }
+        if (!requestFocus()) {
+            
+            return
+        }
         if (contentList.isEmpty()) {
             AppLog.putDebug("朗读列表为空")
+            
             if (ReadAloud.isReadingBook(ReadBook.book?.bookUrl)) {
                 ReadBook.readAloud()
             } else {
@@ -197,6 +199,7 @@ class TTSReadAloudService : BaseReadAloudService() {
         speakJob = execute {
             LogUtils.d(TAG, "朗读列表大小 ${contentList.size}")
             LogUtils.d(TAG, "朗读页数 ${textChapter?.pageSize}")
+            
             if (textToSpeech == null) throw NoStackTraceException("tts is null")
             val contentList = queuedContent
             var isAddedText = false
@@ -243,11 +246,13 @@ class TTSReadAloudService : BaseReadAloudService() {
                 }
             }
             // 尾部段落可能被跳过, 不能只在最后一段成功入队时才武装看门狗。
+            
             if (isAddedText && lastQueuedIndex >= 0 && isCurrentPlayback(sessionId)) {
                 armChapterEndWatchdog(sessionId, lastQueuedIndex, speechChapter.chapter.index)
             }
             LogUtils.d(TAG, "朗读内容添加完成")
             if (!isAddedText && isCurrentPlayback(sessionId)) {
+                
                 playStop()
                 val stoppedSessionId = playbackSessionId.get()
                 delay(1000)
@@ -266,6 +271,7 @@ class TTSReadAloudService : BaseReadAloudService() {
         chapterEndWatchdogJob?.cancel()
         lastUtteranceProgressAt = System.currentTimeMillis()
         val graceMs = CHAPTER_END_GRACE_MS
+        
         chapterEndWatchdogJob = lifecycleScope.launch {
             delay(graceMs)
             while (isActive && isRun && !pause && isCurrentPlayback(sessionId) &&
@@ -274,26 +280,21 @@ class TTSReadAloudService : BaseReadAloudService() {
                 // 章节加载中不判定, 但看门狗要继续活着, 不能因一次瞬时 pending 永久退出。
                 if (!chapterLoadPending) {
                     val idleMs = System.currentTimeMillis() - lastUtteranceProgressAt
-                    val speaking = textToSpeech?.isSpeaking == true
-                    val forced = shouldForceAdvanceStalledTts(
-                        idleMs = idleMs,
-                        hardIdleMs = CHAPTER_END_HARD_IDLE_MS,
-                        nowSpeak = nowSpeak,
-                        chapterLoadPending = chapterLoadPending,
-                        sameChapter = true,
-                    )
-                    if (forced || (isLastQueuedParagraphReached(nowSpeak, lastParagraph) &&
-                            !speaking && idleMs >= graceMs)
+                    // 只有空闲达到宽限时才需要判定引擎状态, 平时不发起跨进程查询。
+                    val speaking = idleMs >= graceMs && engineSpeaking()
+                    if (isLastQueuedParagraphReached(nowSpeak, lastParagraph) &&
+                        !speaking && idleMs >= graceMs
                     ) {
                         AppLog.put(
                             "TTS 章末确认切章: now=$nowSpeak/$lastParagraph, " +
-                                "speaking=$speaking, idle=${idleMs}ms, forced=$forced"
+                                "speaking=$speaking, idle=${idleMs}ms"
                         )
                         nextChapter(auto = true)
                         return@launch
                     }
                 }
-                delay(3_000L)
+                // 正常播放 10 秒一轮, 接近章末再用 3 秒, 降低后台唤醒。
+                delay(if (nearChapterEnd(nowSpeak, lastParagraph)) 3_000L else 10_000L)
             }
         }
     }
@@ -304,6 +305,7 @@ class TTSReadAloudService : BaseReadAloudService() {
         speakJob?.cancel()
         val queuedItems = paragraphSpeechItems
         val firstSpeak = nowSpeak
+        
         speakJob = execute {
             var added = false
             for (index in firstSpeak until queuedItems.size) {
@@ -324,6 +326,7 @@ class TTSReadAloudService : BaseReadAloudService() {
                 added = true
             }
         }.onSuccess(Main) {
+            
             if (paragraphMode && queuedItems.isNotEmpty() && isCurrentPlayback(sessionId)) {
                 armParagraphChapterEndWatchdog(
                     sessionId,
@@ -349,41 +352,39 @@ class TTSReadAloudService : BaseReadAloudService() {
         chapterEndWatchdogJob?.cancel()
         lastUtteranceProgressAt = System.currentTimeMillis()
         val graceMs = CHAPTER_END_GRACE_MS
+        
         chapterEndWatchdogJob = lifecycleScope.launch {
             delay(graceMs)
             while (isActive && isRun && !pause && isCurrentPlayback(sessionId)) {
                 val idleMs = System.currentTimeMillis() - lastUtteranceProgressAt
                 val sameChapter = textChapter?.chapter?.index == chapterIndex
-                val forced = shouldForceAdvanceStalledTts(
-                    idleMs = idleMs,
-                    hardIdleMs = CHAPTER_END_HARD_IDLE_MS,
-                    nowSpeak = nowSpeak,
-                    chapterLoadPending = chapterLoadPending,
+                // 只有空闲达到宽限时才需要判定引擎状态, 平时不发起跨进程查询。
+                val speaking = idleMs >= graceMs && engineSpeaking()
+                val advance = shouldAdvanceParagraphChapterAtEnd(
+                    paragraphMode = paragraphMode,
+                    isRun = isRun,
+                    paused = pause,
+                    currentPlayback = isCurrentPlayback(sessionId),
                     sameChapter = sameChapter,
+                    chapterLoadPending = chapterLoadPending,
+                    nowSpeak = nowSpeak,
+                    lastParagraph = lastParagraph,
+                    engineSpeaking = speaking,
+                    idleMs = idleMs,
+                    graceMs = graceMs,
                 )
-                if (forced || shouldAdvanceParagraphChapterAtEnd(
-                        paragraphMode = paragraphMode,
-                        isRun = isRun,
-                        paused = pause,
-                        currentPlayback = isCurrentPlayback(sessionId),
-                        sameChapter = sameChapter,
-                        chapterLoadPending = chapterLoadPending,
-                        nowSpeak = nowSpeak,
-                        lastParagraph = lastParagraph,
-                        engineSpeaking = textToSpeech?.isSpeaking == true,
-                        idleMs = idleMs,
-                        graceMs = graceMs,
-                    )
-                ) {
+                if (advance) {
                     AppLog.put(
                         "段落朗读章末确认切章: now=$nowSpeak/$lastParagraph, " +
-                            "idle=${idleMs}ms, forced=$forced"
+                            "idle=${idleMs}ms"
                     )
+                    
                     nextChapter(auto = true)
                     return@launch
                 }
-                delay(3_000L)
+                delay(if (nearChapterEnd(nowSpeak, lastParagraph)) 3_000L else 10_000L)
             }
+            
         }
     }
 
@@ -418,9 +419,17 @@ class TTSReadAloudService : BaseReadAloudService() {
     override fun pauseReadAloud(abandonFocus: Boolean) {
         super.pauseReadAloud(abandonFocus)
         playStop()
-        if (textToSpeech?.isSpeaking == true) {
+        if (engineSpeaking()) {
             AppLog.putDebug("TTS暂停后引擎仍在出声")
         }
+    }
+
+    /**
+     * isSpeaking 是跨进程 binder 调用, 引擎无响应时会卡住调用线程(通常是主线程)。
+     */
+    private fun engineSpeaking(): Boolean {
+        val tts = textToSpeech ?: return false
+        return runCatching { tts.isSpeaking }.getOrDefault(false)
     }
 
     /**
@@ -502,6 +511,7 @@ class TTSReadAloudService : BaseReadAloudService() {
         override fun onError(utteranceId: String?, errorCode: Int) {
             lastUtteranceProgressAt = System.currentTimeMillis()
             dispatchCurrentCallback(utteranceId) {
+                
                 if (paragraphMode) {
                     pauseReadAloud()
                     return@dispatchCurrentCallback
@@ -520,6 +530,7 @@ class TTSReadAloudService : BaseReadAloudService() {
                 paragraphStartPos = 0
                 nowSpeak++
                 if (nowSpeak >= contentList.size) {
+                    
                     nextChapter(auto = true)
                     return
                 }
@@ -575,6 +586,10 @@ class TTSReadAloudService : BaseReadAloudService() {
     ): Int? {
         synchronized(this) {
             if (!isCurrentPlayback(sessionId)) return null
+            // 暂停发生在入队循环中途时, 后续 speak 会把刚 stop 的引擎重新拉起来。
+            if (pause) {
+                return null
+            }
             val tts = textToSpeech ?: return TextToSpeech.ERROR
             return tts.runCatching {
                 speak(text, queueMode, null, utteranceId(sessionId, index, position, last))

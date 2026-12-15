@@ -26,6 +26,22 @@
         app:iconSpaceReserved="false"
         app:isBottomBackground="true" />
 
+    <io.legado.app.lib.prefs.SwitchPreference
+        android:key="paragraphReadControls"
+        android:defaultValue="true"
+        android:dependency="paragraphReadMode"
+        android:title="@string/paragraph_read_controls"
+        app:iconSpaceReserved="false"
+        app:isBottomBackground="true" />
+
+    <io.legado.app.lib.prefs.SwitchPreference
+        android:key="paragraphReadProgress"
+        android:defaultValue="true"
+        android:dependency="paragraphReadMode"
+        android:title="@string/paragraph_read_progress"
+        app:iconSpaceReserved="false"
+        app:isBottomBackground="true" />
+
 
     <io.legado.app.lib.prefs.NameListPreference
         android:defaultValue="0"

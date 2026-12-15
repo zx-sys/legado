@@ -7,4 +7,8 @@
     <item
         android:id="@+id/menu_move_to_private"
         android:title="@string/move_to_private_shelf" />
+
+    <item
+        android:id="@+id/menu_delete_book"
+        android:title="@string/delete_book" />
 </menu>

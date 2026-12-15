@@ -28,6 +28,7 @@ import io.legado.app.ui.book.group.GroupEditDialog
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.main.bookshelf.BaseBookshelfFragment
+import io.legado.app.ui.main.bookshelf.confirmDeleteBook
 import io.legado.app.utils.MenuExtensions
 import io.legado.app.utils.cnCompare
 import io.legado.app.utils.flowWithLifecycleAndDatabaseChangeFirst
@@ -338,6 +339,11 @@ class BookshelfFragment2() : BaseBookshelfFragment(R.layout.fragment_bookshelf2)
                                 PrivateShelfActions.moveIn(listOf(item))
                                 toastOnUi(R.string.private_shelf_move_in_done)
                             }
+                            true
+                        }
+
+                        R.id.menu_delete_book -> {
+                            confirmDeleteBook(item)
                             true
                         }
 

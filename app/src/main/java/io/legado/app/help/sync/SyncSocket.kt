@@ -40,7 +40,7 @@ object SyncSocket {
             connectTimeout(20, TimeUnit.SECONDS)
             readTimeout(0, TimeUnit.MILLISECONDS)
             writeTimeout(0, TimeUnit.MILLISECONDS)
-            pingInterval(30, TimeUnit.SECONDS)
+            pingInterval(60, TimeUnit.SECONDS)
         }.build()
     }
 

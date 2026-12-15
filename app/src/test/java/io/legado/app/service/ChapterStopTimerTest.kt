@@ -86,7 +86,11 @@ class ChapterStopTimerTest {
         val base = File(root, "io/legado/app/service/BaseReadAloudService.kt").readText()
         val tts = File(root, "io/legado/app/service/TTSReadAloudService.kt").readText()
 
-        assertTrue(base.contains("IntentAction.next -> nextChapter()"))
+        // 手动"下一章"必须只走 auto=false 的 nextChapter; 允许探针在命令分支里加日志。
+        assertTrue(
+            Regex("IntentAction\\.next ->( nextChapter\\(\\)| \\{[^}]*nextChapter\\(\\))")
+                .containsMatchIn(base)
+        )
         assertTrue(base.contains("open fun nextChapter(auto: Boolean = false)"))
         // onDone 末段 / 无文本兜底 / 普通章末看门狗 / 段落章末看门狗
         assertEquals(4, Regex("nextChapter\\(auto = true\\)").findAll(tts).count())
