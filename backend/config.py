@@ -6,7 +6,7 @@ import os
 # 数据库类型 MYSQL/SQLITE3/POSTGRESQL
 DATABASE_TYPE = "MYSQL"
 # 数据库地址
-DATABASE_HOST = "rm-bp174o8ys4r391l7h3o.mysql.rds.aliyuncs.com"
+DATABASE_HOST = "rm-bp174o8ys4r391l7h.mysql.rds.aliyuncs.com"
 # 数据库端口
 DATABASE_PORT = 3306
 # 数据库用户名
@@ -21,7 +21,7 @@ DATABASE_NAME = "legado"
 # ================================================= #
 
 REDIS_PASSWORD = os.environ.get("LEGADO_REDIS_PASSWORD", "")
-REDIS_HOST = '120.26.110.228'
+REDIS_HOST = '172.16.0.142'
 REDIS_PORT = '51002'
 REDIS_URL = os.environ.get(
     "LEGADO_REDIS_URL",
@@ -31,7 +31,7 @@ REDIS_URL = os.environ.get(
 # ================================================= #
 # ************** 阿里云 OSS 配置  ************** #
 # ================================================= #
-OSS_ENDPOINT = os.environ.get("LEGADO_OSS_ENDPOINT", "https://oss-cn-hangzhou.aliyuncs.com")
+OSS_ENDPOINT = os.environ.get("LEGADO_OSS_ENDPOINT", "https://oss-cn-hangzhou-internal.aliyuncs.com")
 OSS_BUCKET = os.environ.get("LEGADO_OSS_BUCKET", "hgcc-test")
 OSS_ACCESS_KEY_ID = os.environ.get("LEGADO_OSS_ACCESS_KEY_ID", "")
 OSS_ACCESS_KEY_SECRET = os.environ.get("LEGADO_OSS_ACCESS_KEY_SECRET", "")
